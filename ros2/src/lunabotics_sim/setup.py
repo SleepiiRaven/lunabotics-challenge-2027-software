@@ -18,6 +18,8 @@ setup(
             glob('launch/*.launch.py')),
         (os.path.join('share', package_name, 'model'),
             glob('model/*')),
+        (os.path.join('share', package_name, 'worlds'),
+            glob('worlds/*')),
         (os.path.join('share', package_name, 'parameters'),
             glob('parameters/*.yaml')),
     ],
@@ -27,4 +29,9 @@ setup(
     maintainer_email='emma@todo.todo',
     description='Gazebo simulation for the Lunabotics robot',
     license='TODO: License declaration',
+    entry_points={
+        'console_scripts': [
+            'obstacle_course_nav = lunabotics_sim.obstacle_course_nav:main',
+        ],
+    },
 )

@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+
+<robot name="lunabotics" xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <xacro:include filename="$(find lunabotics_description)/model/robot.xacro"/>
+    <xacro:include filename="$(find lunabotics_sim)/model/robot.gazebo"/>
+</robot>

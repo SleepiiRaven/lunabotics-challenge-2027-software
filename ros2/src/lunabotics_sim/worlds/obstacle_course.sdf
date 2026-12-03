@@ -1,0 +1,118 @@
+<?xml version="1.0"?>
+<sdf version="1.8">
+  <world name="obstacle_course">
+    <physics name="default_physics" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system"
+            name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system"
+            name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system"
+            name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-contact-system"
+            name="gz::sim::systems::Contact"/>
+
+    <light name="sun" type="directional">
+      <pose>0 0 10 0 0 0</pose>
+      <cast_shadows>true</cast_shadows>
+      <diffuse>0.85 0.85 0.85 1</diffuse>
+      <specular>0.2 0.2 0.2 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <model name="ground">
+      <static>true</static>
+      <link name="ground_link">
+        <collision name="ground_collision">
+          <geometry><plane><normal>0 0 1</normal><size>30 14</size></plane></geometry>
+        </collision>
+        <visual name="ground_visual">
+          <geometry><plane><normal>0 0 1</normal><size>30 14</size></plane></geometry>
+          <material><ambient>0.72 0.74 0.70 1</ambient><diffuse>0.72 0.74 0.70 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Outer rails keep the robot inside the course. -->
+    <model name="north_rail">
+      <static>true</static><pose>2 4.3 0.5 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>16 0.2 1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>16 0.2 1</size></box></geometry><material><ambient>0.25 0.25 0.3 1</ambient><diffuse>0.25 0.25 0.3 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="south_rail">
+      <static>true</static><pose>2 -4.3 0.5 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>16 0.2 1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>16 0.2 1</size></box></geometry><material><ambient>0.25 0.25 0.3 1</ambient><diffuse>0.25 0.25 0.3 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="west_rail">
+      <static>true</static><pose>-6 0 0.5 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.2 8.8 1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.2 8.8 1</size></box></geometry><material><ambient>0.25 0.25 0.3 1</ambient><diffuse>0.25 0.25 0.3 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="east_rail">
+      <static>true</static><pose>10 0 0.5 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.2 8.8 1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.2 8.8 1</size></box></geometry><material><ambient>0.25 0.25 0.3 1</ambient><diffuse>0.25 0.25 0.3 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- Four staggered gates make a broad zigzag path from west to east. -->
+    <model name="gate_1_lower">
+      <static>true</static><pose>-2.5 -1.4 0.55 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.25 5.2 1.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.25 5.2 1.1</size></box></geometry><material><ambient>0.85 0.35 0.12 1</ambient><diffuse>0.85 0.35 0.12 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="gate_1_cap">
+      <static>true</static><pose>-2.5 3.6 0.55 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.25 1.0 1.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.25 1.0 1.1</size></box></geometry><material><ambient>0.85 0.35 0.12 1</ambient><diffuse>0.85 0.35 0.12 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <model name="gate_2_cap">
+      <static>true</static><pose>0.5 -3.6 0.55 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.25 1.0 1.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.25 1.0 1.1</size></box></geometry><material><ambient>0.12 0.42 0.82 1</ambient><diffuse>0.12 0.42 0.82 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="gate_2_upper">
+      <static>true</static><pose>0.5 1.45 0.55 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.25 5.3 1.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.25 5.3 1.1</size></box></geometry><material><ambient>0.12 0.42 0.82 1</ambient><diffuse>0.12 0.42 0.82 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <model name="gate_3_lower">
+      <static>true</static><pose>3.5 -1.4 0.55 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.25 5.2 1.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.25 5.2 1.1</size></box></geometry><material><ambient>0.85 0.35 0.12 1</ambient><diffuse>0.85 0.35 0.12 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="gate_3_cap">
+      <static>true</static><pose>3.5 3.6 0.55 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.25 1.0 1.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.25 1.0 1.1</size></box></geometry><material><ambient>0.85 0.35 0.12 1</ambient><diffuse>0.85 0.35 0.12 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <model name="gate_4_cap">
+      <static>true</static><pose>6.5 -3.6 0.55 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.25 1.0 1.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.25 1.0 1.1</size></box></geometry><material><ambient>0.12 0.42 0.82 1</ambient><diffuse>0.12 0.42 0.82 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="gate_4_upper">
+      <static>true</static><pose>6.5 1.45 0.55 0 0 0</pose>
+      <link name="link"><collision name="collision"><geometry><box><size>0.25 5.3 1.1</size></box></geometry></collision>
+        <visual name="visual"><geometry><box><size>0.25 5.3 1.1</size></box></geometry><material><ambient>0.12 0.42 0.82 1</ambient><diffuse>0.12 0.42 0.82 1</diffuse></material></visual>
+      </link>
+    </model>
+  </world>
+</sdf>
