@@ -1,12 +1,16 @@
 """Waypoint navigation with a simple lidar obstacle-avoidance behavior."""
 
 import math
+import subprocess
+import threading
+import time
 
 import rclpy
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import LaserScan
 
 
@@ -42,7 +46,12 @@ class ObstacleCourseNav(Node):
         self.scan = None
         self.waypoint_index = 0
         self.avoid_direction = 0
+        self.last_clock_ns = None
+        self.reset_generation = 0
 
+        self.create_subscription(
+            Clock, '/clock', self.on_clock, qos_profile_sensor_data
+        )
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
         self.create_subscription(
             LaserScan,
@@ -56,6 +65,60 @@ class ObstacleCourseNav(Node):
         self.get_logger().info(
             'Following the obstacle-course waypoints; lidar avoidance enabled.'
         )
+
+    def on_clock(self, message):
+        """Clear navigation progress when Gazebo resets simulation time."""
+        clock_ns = (
+            message.clock.sec * 1_000_000_000
+            + message.clock.nanosec
+        )
+        if self.last_clock_ns is not None and clock_ns < self.last_clock_ns:
+            self.odom = None
+            self.scan = None
+            self.waypoint_index = 0
+            self.avoid_direction = 0
+            self.reset_generation += 1
+            generation = self.reset_generation
+            self.get_logger().info(
+                'Simulation reset detected; restarting the robot and navigation.'
+            )
+            threading.Thread(
+                target=self.respawn_robot_after_reset,
+                args=(generation,),
+                daemon=True,
+            ).start()
+        self.last_clock_ns = clock_ns
+
+    def respawn_robot_after_reset(self, generation):
+        """Respawn the dynamically inserted robot if Gazebo removed it."""
+        # Let Gazebo finish resetting the world before asking it to create the
+        # robot again. If odometry resumes, the robot was retained by Gazebo.
+        time.sleep(2.0)
+        if generation != self.reset_generation or self.odom is not None:
+            return
+
+        command = [
+            'ros2', 'run', 'ros_gz_sim', 'create',
+            '-world', 'obstacle_course',
+            '-name', 'lunabotics',
+            '-topic', '/robot_description',
+            '-x', str(self.spawn_x),
+            '-y', str(self.spawn_y),
+            '-z', '0.01',
+        ]
+        try:
+            result = subprocess.run(command, check=False, timeout=30)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            self.get_logger().error(f'Could not respawn robot after reset: {error}')
+            return
+
+        if result.returncode != 0:
+            self.get_logger().error(
+                'Gazebo failed to respawn the robot after reset '
+                f'(exit code {result.returncode}).'
+            )
+        else:
+            self.get_logger().info('Robot respawned at the starting pose.')
 
     def on_odom(self, message):
         self.odom = message

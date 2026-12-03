@@ -3,6 +3,9 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+# ROS 2 workspace install output
+/ros2/install/
+
 # C extensions
 *.so
 
