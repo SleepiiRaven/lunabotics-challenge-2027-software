@@ -11,14 +11,14 @@ from sensor_msgs.msg import LaserScan
 
 
 WAYPOINTS = (
-    (-3.3, 2.2),
-    (-1.7, 2.2),
-    (-0.4, -2.2),
-    (1.3, -2.2),
-    (2.6, 2.2),
-    (4.3, 2.2),
-    (5.6, -2.2),
-    (7.3, -2.2),
+    (-3.6, 2.2),
+    (-1.4, 2.2),
+    (-0.6, -2.2),
+    (1.6, -2.2),
+    (2.4, 2.2),
+    (4.6, 2.2),
+    (5.4, -2.2),
+    (7.6, -2.2),
     (9.0, 0.0),
 )
 
@@ -36,6 +36,8 @@ class ObstacleCourseNav(Node):
 
     def __init__(self):
         super().__init__('obstacle_course_nav')
+        self.spawn_x = self.declare_parameter('spawn_x', -5.0).value
+        self.spawn_y = self.declare_parameter('spawn_y', 0.0).value
         self.odom = None
         self.scan = None
         self.waypoint_index = 0
@@ -62,7 +64,7 @@ class ObstacleCourseNav(Node):
         self.scan = message
 
     def sector_distance(self, center_angle, half_width):
-        """Return the median valid range in a scan sector."""
+        """Return the nearest range so narrow obstacles are not missed."""
         if self.scan is None or not self.scan.ranges:
             return 0.0
 
@@ -71,13 +73,14 @@ class ObstacleCourseNav(Node):
             angle = self.scan.angle_min + index * self.scan.angle_increment
             if abs(wrap_angle(angle - center_angle)) > half_width:
                 continue
-            if math.isfinite(distance) and distance > 0.0:
+            if distance == math.inf:
+                samples.append(self.scan.range_max)
+            elif math.isfinite(distance) and distance >= self.scan.range_min:
                 samples.append(min(distance, self.scan.range_max))
+            else:
+                return 0.0
 
-        if not samples:
-            return self.scan.range_max
-        samples.sort()
-        return samples[len(samples) // 2]
+        return min(samples, default=0.0)
 
     def navigate(self):
         command = Twist()
@@ -98,19 +101,24 @@ class ObstacleCourseNav(Node):
                          + orientation.z * orientation.z),
         )
 
+        # Odometry starts at zero; the body center is 0.3 m ahead of
+        # the drive axle in robot.xacro and swings around it during turns.
+        world_x = self.spawn_x + position.x + 0.3 * (math.cos(yaw) - 1.0)
+        world_y = self.spawn_y + position.y + 0.3 * math.sin(yaw)
+
         target_x, target_y = WAYPOINTS[self.waypoint_index]
-        dx = target_x - position.x
-        dy = target_y - position.y
+        dx = target_x - world_x
+        dy = target_y - world_y
         distance_to_waypoint = math.hypot(dx, dy)
-        if distance_to_waypoint < 0.4:
+        if distance_to_waypoint < 0.18:
             self.waypoint_index += 1
             if self.waypoint_index >= len(WAYPOINTS):
                 self.get_logger().info('Obstacle course complete.')
                 self.cmd_pub.publish(command)
                 return
             target_x, target_y = WAYPOINTS[self.waypoint_index]
-            dx = target_x - position.x
-            dy = target_y - position.y
+            dx = target_x - world_x
+            dy = target_y - world_y
             distance_to_waypoint = math.hypot(dx, dy)
 
         heading_error = wrap_angle(math.atan2(dy, dx) - yaw)
@@ -128,10 +136,10 @@ class ObstacleCourseNav(Node):
 
         if self.avoid_direction:
             heading_error = self.avoid_direction * math.radians(55.0)
-            command.linear.x = 0.10
+            command.linear.x = 0.0
         else:
             # Turn in place for large heading changes; otherwise keep moving.
-            command.linear.x = 0.32 if abs(heading_error) < 0.65 else 0.08
+            command.linear.x = 0.32 if abs(heading_error) < 0.65 else 0.0
 
         command.angular.z = clamp(1.8 * heading_error, -1.2, 1.2)
         self.cmd_pub.publish(command)

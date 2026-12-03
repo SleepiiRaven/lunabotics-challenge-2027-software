@@ -2,7 +2,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, TimerAction
+from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -10,6 +10,7 @@ from launch.substitutions import Command
 
 
 def generate_launch_description():
+    spawn_x, spawn_y = -5.0, 0.0
     sim_share = get_package_share_directory('lunabotics_sim')
     model_file = os.path.join(sim_share, 'model', 'robot_sim.xacro')
     world_file = os.path.join(sim_share, 'worlds', 'obstacle_course.sdf')
@@ -50,23 +51,22 @@ def generate_launch_description():
             '-world', 'obstacle_course',
             '-name', 'lunabotics',
             '-topic', 'robot_description',
-            '-x', '-5.0',
-            '-y', '0.0',
+            '-x', str(spawn_x),
+            '-y', str(spawn_y),
             '-z', '0.01',
         ],
         output='screen',
     )
-
-    delayed_spawn = TimerAction(period=5.0, actions=[spawn_robot])
 
     navigation = Node(
         package='lunabotics_sim',
         executable='obstacle_course_nav',
         name='obstacle_course_nav',
         output='screen',
-        parameters=[{'use_sim_time': True}],
+        parameters=[{
+            'use_sim_time': True, 'spawn_x': spawn_x, 'spawn_y': spawn_y,
+        }],
     )
-    delayed_navigation = TimerAction(period=8.0, actions=[navigation])
 
     bridge = Node(
         package='ros_gz_bridge',
@@ -79,7 +79,9 @@ def generate_launch_description():
     return LaunchDescription([
         gazebo,
         robot_state_publisher,
-        delayed_spawn,
+        # The create executable waits for robot_description and Gazebo's
+        # create service. Navigation waits for fresh odometry and lidar.
+        spawn_robot,
         bridge,
-        delayed_navigation,
+        navigation,
     ])

@@ -30,7 +30,7 @@
 			<left_joint>wheel2_joint</left_joint>
 
 			<wheel_separation>${2*s4}</wheel_separation>
-			<wheel_diameter>${2*r}</wheel_diameter>
+			<wheel_radius>${r}</wheel_radius>
 
 			<max_linear_acceleration>10</max_linear_acceleration>
 
@@ -38,8 +38,8 @@
 			<tf_topic>/tf</tf_topic>
 			<odom_topic>odom</odom_topic>
 			<frame_id>odom</frame_id>
-			<child_frame_id>base_footprint </child_frame_id>
-			<odom_publisher_frequency>30</odom_publisher_frequency>
+			<child_frame_id>base_footprint</child_frame_id>
+			<odom_publish_frequency>30</odom_publish_frequency>
 		</plugin>
 
 		<plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
