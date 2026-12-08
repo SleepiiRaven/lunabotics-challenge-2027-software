@@ -145,7 +145,7 @@ class LocalPlanner:
 
     def __init__(self, geometry=None, max_speed=0.35, max_turn=1.0,
                  horizon=2.2, step=0.1, margin=0.10, lidar_range=2.5,
-                 max_points=300):
+                 max_points=300, min_spin=0.5):
         self.g = geometry or RobotGeometry()
         self.max_speed = max_speed
         self.max_turn = max_turn
@@ -156,8 +156,11 @@ class LocalPlanner:
         self.max_points = max_points
         speeds = np.linspace(0.0, max_speed, 8)
         turns = np.linspace(-max_turn, max_turn, 21)
-        self.speeds, self.turns = [a.ravel() for a in
-                                   np.meshgrid(speeds, turns)]
+        speeds, turns = [a.ravel() for a in np.meshgrid(speeds, turns)]
+        # Skid steering will not turn on the spot below about min_spin:
+        # the tyres grip sideways and nothing happens.
+        spin_ok = (speeds > 0) | (turns == 0) | (np.abs(turns) >= min_spin)
+        self.speeds, self.turns = speeds[spin_ok], turns[spin_ok]
         self.poses = self._rollout(self.speeds, self.turns, horizon)
 
     def _rollout(self, speeds, turns, horizon):
