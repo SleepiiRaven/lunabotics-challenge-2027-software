@@ -382,3 +382,92 @@ class Navigator:
             return self._recover_step(now, points)
         self.command = (v, w)
         return self.command
+
+
+class ScanMatcher:
+    """Corrects the pose by lining the LiDAR scan up with known walls."""
+
+    def __init__(self, distance, origin, resolution, max_shift=0.3,
+                 max_turn=math.radians(6), gain=0.5, max_points=180,
+                 truncate=0.3):
+        self.distance = distance
+        self.origin = origin
+        self.resolution = resolution
+        self.max_shift = max_shift
+        self.max_turn = max_turn
+        self.gain = gain
+        self.max_points = max_points
+        self.truncate = truncate
+        self.matched = 0
+        self.skipped = 0
+
+    @classmethod
+    def from_walls(cls, walls, resolution=0.05, pad=1.0, **kwargs):
+        """walls: (x_min, x_max, y_min, y_max) rectangles in world metres."""
+        w = np.asarray(walls, dtype=float)
+        x0, y0 = w[:, 0].min() - pad, w[:, 2].min() - pad
+        nx = int(math.ceil((w[:, 1].max() + pad - x0) / resolution))
+        ny = int(math.ceil((w[:, 3].max() + pad - y0) / resolution))
+        xs = x0 + resolution * (np.arange(nx) + 0.5)
+        ys = y0 + resolution * (np.arange(ny) + 0.5)
+        gx, gy = np.meshgrid(xs, ys, indexing='ij')
+        best = np.full(gx.shape, np.inf)
+        for a, b, c, d in w:
+            dx = np.maximum(np.maximum(a - gx, gx - b), 0.0)
+            dy = np.maximum(np.maximum(c - gy, gy - d), 0.0)
+            best = np.minimum(best, np.hypot(dx, dy))
+        return cls(best, (x0, y0), resolution, **kwargs)
+
+    def _cost(self, poses, px, py):
+        c = np.cos(poses[:, 2])[:, None]
+        s = np.sin(poses[:, 2])[:, None]
+        wx = poses[:, 0][:, None] + c * px - s * py
+        wy = poses[:, 1][:, None] + s * px + c * py
+        i = np.floor((wx - self.origin[0]) / self.resolution).astype(int)
+        j = np.floor((wy - self.origin[1]) / self.resolution).astype(int)
+        inside = ((i >= 0) & (i < self.distance.shape[0])
+                  & (j >= 0) & (j < self.distance.shape[1]))
+        d = np.full(wx.shape, self.truncate)
+        d[inside] = np.minimum(self.distance[i[inside], j[inside]],
+                               self.truncate)
+        return d.mean(axis=1), (d < 0.08).mean(axis=1)
+
+    def _grid(self, centre, shift, turn, steps):
+        offsets = np.linspace(-1.0, 1.0, steps)
+        dx, dy, dt = np.meshgrid(offsets * shift, offsets * shift,
+                                 offsets * turn, indexing='ij')
+        return np.stack([centre[0] + dx.ravel(), centre[1] + dy.ravel(),
+                         centre[2] + dt.ravel()], axis=1)
+
+    def correct(self, corrector, odom_pose, ranges, angle_min,
+                angle_increment):
+        r = np.asarray(ranges, dtype=float)
+        a = angle_min + angle_increment * np.arange(r.size)
+        ok = np.isfinite(r) & (r > 0.7) & (r < 8.0)
+        if ok.sum() < 60:
+            self.skipped += 1
+            return False
+        r, a = r[ok], a[ok]
+        step = max(1, int(math.ceil(r.size / self.max_points)))
+        px, py = (r * np.cos(a))[::step], (r * np.sin(a))[::step]
+
+        start = compose(corrector.offset, odom_pose)
+        coarse = self._grid(start, self.max_shift, self.max_turn, 7)
+        cost, _ = self._cost(coarse, px, py)
+        best = coarse[int(np.argmin(cost))]
+        fine = self._grid(best, self.max_shift / 6, self.max_turn / 6, 5)
+        cost, inliers = self._cost(fine, px, py)
+        k = int(np.argmin(cost))
+        start_cost, _ = self._cost(np.array([start]), px, py)
+        if inliers[k] < 0.6 or cost[k] > start_cost[0] - 1e-4:
+            self.skipped += 1
+            return False
+        target = fine[k]
+        corrected = (start[0] + self.gain * (target[0] - start[0]),
+                     start[1] + self.gain * (target[1] - start[1]),
+                     wrap_angle(start[2] + self.gain
+                                * wrap_angle(target[2] - start[2])))
+        corrector.offset = compose(corrected, inverse(odom_pose))
+        corrector.travel_since_fix = 0.0
+        self.matched += 1
+        return True

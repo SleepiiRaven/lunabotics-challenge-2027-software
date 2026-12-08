@@ -1,10 +1,13 @@
 import math
+import os
 import subprocess
 import threading
 import time
+import xml.etree.ElementTree as ET
 from collections import deque
 
 import rclpy
+from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
@@ -15,7 +18,8 @@ from std_msgs.msg import String
 from tf2_msgs.msg import TFMessage
 
 from lunabotics_sim.nav_core import (
-    LocalPlanner, Navigator, PoseCorrector, RobotGeometry, wrap_angle)
+    LocalPlanner, Navigator, PoseCorrector, RobotGeometry, ScanMatcher,
+    wrap_angle)
 
 
 WAYPOINTS = (
@@ -44,6 +48,24 @@ MAX_LINEAR_ACCEL = 0.6     # m/s^2, keeps wheels from slipping
 MAX_ANGULAR_ACCEL = 1.5    # rad/s^2
 
 
+def load_walls(path):
+    """Axis-aligned static boxes in a Gazebo world, as (x0, x1, y0, y1)."""
+    walls = []
+    for model in ET.parse(path).getroot().iter('model'):
+        size = model.find('.//collision/geometry/box/size')
+        pose = model.find('pose')
+        if size is None or pose is None:
+            continue
+        x, y, _, _, _, yaw = [float(v) for v in pose.text.split()]
+        sx, sy, _ = [float(v) for v in size.text.split()]
+        if abs(math.sin(yaw)) > 0.99:
+            sx, sy = sy, sx
+        elif abs(math.sin(yaw)) > 0.01:
+            continue
+        walls.append((x - sx / 2, x + sx / 2, y - sy / 2, y + sy / 2))
+    return walls
+
+
 def approach(current, target, max_step):
     return current + max(-max_step, min(max_step, target - current))
 
@@ -56,11 +78,13 @@ class ObstacleCourseNav(Node):
         self.spawn_x = self.declare_parameter('spawn_x', -5.0).value
         self.spawn_y = self.declare_parameter('spawn_y', 0.0).value
         self.use_tags = self.declare_parameter('use_apriltags', True).value
+        world_file = self.declare_parameter('world_file', '').value
 
         self.geometry = RobotGeometry()
         self.corrector = PoseCorrector(
             (self.spawn_x, self.spawn_y, 0.0), self.geometry)
         self.navigator = Navigator(WAYPOINTS, LocalPlanner(self.geometry))
+        self.matcher = self.load_matcher(world_file)
         self.odom_history = deque(maxlen=60)
         self.odom = None
         self.scan = None
@@ -84,7 +108,21 @@ class ObstacleCourseNav(Node):
         self.get_logger().info(
             'Navigating the obstacle course: footprint-checked LiDAR planner, '
             'AprilTag correction '
-            + ('on.' if self.use_tags else 'off.'))
+            + ('on, ' if self.use_tags else 'off, ')
+            + 'LiDAR map matching ' + ('on.' if self.matcher else 'off.'))
+
+    def load_matcher(self, world_file):
+        try:
+            path = world_file or os.path.join(
+                get_package_share_directory('lunabotics_sim'),
+                'worlds', 'obstacle_course.sdf')
+            walls = load_walls(path)
+            if not walls:
+                raise ValueError(f'no walls found in {path}')
+            return ScanMatcher.from_walls(walls)
+        except Exception as error:  # noqa: BLE001
+            self.get_logger().warn(f'LiDAR map matching off: {error}')
+            return None
 
     # ------------------------------------------------------------------
     # Simulation reset handling (unchanged behaviour)
@@ -226,7 +264,12 @@ class ObstacleCourseNav(Node):
             self.publish(0.0, 0.0)
             return
 
-        pose = self.corrector.world_pose(self.odom_pose(self.odom))
+        odom_pose = self.odom_pose(self.odom)
+        if self.matcher is not None:
+            self.matcher.correct(
+                self.corrector, odom_pose, self.scan.ranges,
+                self.scan.angle_min, self.scan.angle_increment)
+        pose = self.corrector.world_pose(odom_pose)
         planner = self.navigator.planner
         points = planner.scan_points(
             self.scan.ranges, self.scan.angle_min,
@@ -250,7 +293,8 @@ class ObstacleCourseNav(Node):
                 f'nearest wall {planner.current_clearance(points):.2f} m | '
                 f'cmd ({self.output[0]:.2f} m/s, {self.output[1]:.2f} rad/s) '
                 f'| tags ok/rejected {self.tag_log["accepted"]}/'
-                f'{self.tag_log["rejected"]}')
+                f'{self.tag_log["rejected"]} | lidar fixes '
+                f'{self.matcher.matched if self.matcher else 0}')
             self.status_pub.publish(String(data=text))
             self.get_logger().info(text)
 

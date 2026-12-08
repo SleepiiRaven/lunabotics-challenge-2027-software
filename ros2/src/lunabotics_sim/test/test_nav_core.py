@@ -7,7 +7,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 from lunabotics_sim.nav_core import (  # noqa: E402
-    LocalPlanner, Navigator, PoseCorrector, compose, inverse)
+    LocalPlanner, Navigator, PoseCorrector, ScanMatcher, compose, inverse)
 
 
 def wall(x0, x1, y0, y1, step=0.02):
@@ -131,3 +131,35 @@ def test_done_after_last_waypoint():
     nav = Navigator([(0.1, 0.0)])
     assert nav.update(0.0, (0.0, 0.0, 0.0), np.zeros((0, 2))) == (0.0, 0.0)
     assert nav.state == Navigator.DONE
+
+
+def _scan_from(pose, walls, n=360):
+    angles = np.linspace(-math.pi, math.pi, n, endpoint=False)
+    ranges = []
+    for a in angles:
+        dx, dy = math.cos(pose[2] + a), math.sin(pose[2] + a)
+        best = math.inf
+        for x0, x1, y0, y1 in walls:
+            tx = [(x0 - pose[0]) / dx, (x1 - pose[0]) / dx] if dx else [-math.inf, math.inf]
+            ty = [(y0 - pose[1]) / dy, (y1 - pose[1]) / dy] if dy else [-math.inf, math.inf]
+            tmin = max(min(tx), min(ty))
+            tmax = min(max(tx), max(ty))
+            if tmax >= max(tmin, 0) and tmin > 0:
+                best = min(best, tmin)
+        ranges.append(best)
+    return ranges, -math.pi, 2 * math.pi / n
+
+
+def test_scan_matching_removes_drift():
+    walls = [(-3.1, 3.1, 2.9, 3.1), (-3.1, 3.1, -3.1, -2.9),
+             (-3.1, -2.9, -3.1, 3.1), (2.9, 3.1, -3.1, 3.1),
+             (0.5, 0.7, -3.0, 0.5)]
+    truth = (-1.0, 0.4, 0.3)
+    matcher = ScanMatcher.from_walls(walls)
+    corrector = PoseCorrector((-0.8, 0.25, 0.36))    # 0.25 m and 3 deg off
+    ranges, amin, inc = _scan_from(truth, walls)
+    for _ in range(12):
+        matcher.correct(corrector, (0, 0, 0), ranges, amin, inc)
+    est = corrector.world_pose((0, 0, 0))
+    assert math.hypot(est[0] - truth[0], est[1] - truth[1]) < 0.05
+    assert abs(est[2] - truth[2]) < math.radians(1.5)
