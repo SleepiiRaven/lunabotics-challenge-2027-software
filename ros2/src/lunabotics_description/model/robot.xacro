@@ -53,6 +53,135 @@
         </inertial>
     </xacro:macro>
 
+    <material name="tire">
+        <color rgba="0.15 0.15 0.15 1"/>
+    </material>
+    <material name="tread">
+        <color rgba="0.95 0.75 0.1 1"/>
+    </material>
+
+    <xacro:macro name="tread_visuals">
+        <visual>
+            <origin rpy="0 ${pi/2 - 0.000000} 0" xyz="${(r - 0.012) * 1.000000} 0 ${(r - 0.012) * 0.000000}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 0.392699} 0" xyz="${(r - 0.012) * 0.923880} 0 ${(r - 0.012) * 0.382683}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 0.785398} 0" xyz="${(r - 0.012) * 0.707107} 0 ${(r - 0.012) * 0.707107}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 1.178097} 0" xyz="${(r - 0.012) * 0.382683} 0 ${(r - 0.012) * 0.923880}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 1.570796} 0" xyz="${(r - 0.012) * 0.000000} 0 ${(r - 0.012) * 1.000000}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 1.963495} 0" xyz="${(r - 0.012) * -0.382683} 0 ${(r - 0.012) * 0.923880}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 2.356194} 0" xyz="${(r - 0.012) * -0.707107} 0 ${(r - 0.012) * 0.707107}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 2.748894} 0" xyz="${(r - 0.012) * -0.923880} 0 ${(r - 0.012) * 0.382683}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 3.141593} 0" xyz="${(r - 0.012) * -1.000000} 0 ${(r - 0.012) * 0.000000}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 3.534292} 0" xyz="${(r - 0.012) * -0.923880} 0 ${(r - 0.012) * -0.382683}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 3.926991} 0" xyz="${(r - 0.012) * -0.707107} 0 ${(r - 0.012) * -0.707107}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 4.319690} 0" xyz="${(r - 0.012) * -0.382683} 0 ${(r - 0.012) * -0.923880}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 4.712389} 0" xyz="${(r - 0.012) * -0.000000} 0 ${(r - 0.012) * -1.000000}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 5.105088} 0" xyz="${(r - 0.012) * 0.382683} 0 ${(r - 0.012) * -0.923880}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 5.497787} 0" xyz="${(r - 0.012) * 0.707107} 0 ${(r - 0.012) * -0.707107}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="0 ${pi/2 - 5.890486} 0" xyz="${(r - 0.012) * 0.923880} 0 ${(r - 0.012) * -0.382683}"/>
+            <geometry>
+                <box size="0.035 ${d + 0.006} 0.026"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+        <visual>
+            <origin rpy="1.570795 0 0" xyz="0 0 0"/>
+            <geometry>
+                <cylinder length="${d + 0.02}" radius="${r * 0.35}"/>
+            </geometry>
+            <material name="tread"/>
+        </visual>
+    </xacro:macro>
+
     <link name="base_footprint"/>
 
     <joint name="body_link_joint" type="fixed">
@@ -80,7 +209,7 @@
     <joint name="wheel1_joint" type="continuous">
         <parent link="body_link"/>
         <child  link="wheel1_link"/>
-        <origin xyz="${-s2} ${-s4} ${r}" rpy="0 0 0"/>
+        <origin xyz="${s2} ${-s4} ${r}" rpy="0 0 0"/>
         <axis xyz="0 1 0"/>
         <limit effort="50000" velocity="10"/>
         <dynamics damping="1.0" friction="1.0"/>
@@ -92,7 +221,9 @@
             <geometry>
                 <cylinder length="${d}" radius="${r}"/>
             </geometry>
+            <material name="tire"/>
         </visual>
+        <xacro:tread_visuals/>
 
         <collision>
             <origin rpy="1.570795 0 0" xyz="0 0 0"/>
@@ -107,7 +238,7 @@
     <joint name="wheel2_joint" type="continuous">
         <parent link="body_link"/>
         <child  link="wheel2_link"/>
-        <origin xyz="${-s2} ${s4} ${r}" rpy="0 0 0"/>
+        <origin xyz="${s2} ${s4} ${r}" rpy="0 0 0"/>
         <axis xyz="0 1 0"/>
         <limit effort="50000" velocity="10"/>
         <dynamics damping="1.0" friction="1.0"/>
@@ -119,7 +250,9 @@
             <geometry>
                 <cylinder length="${d}" radius="${r}"/>
             </geometry>
+            <material name="tire"/>
         </visual>
+        <xacro:tread_visuals/>
 
         <collision>
             <origin rpy="1.570795 0 0" xyz="0 0 0"/>
@@ -134,7 +267,7 @@
     <joint name="caster_joint" type="fixed">
         <parent link="body_link"/>
         <child link="caster_link"/>
-        <origin xyz="${s3} 0 ${r}" rpy="0 0 0"/>
+        <origin xyz="${-s3} 0 ${r}" rpy="0 0 0"/>
     </joint>
 
     <link name="caster_link">

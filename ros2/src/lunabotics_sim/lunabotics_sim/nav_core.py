@@ -22,11 +22,11 @@ def inverse(p):
 class RobotGeometry:
     """Plan-view robot shape, from robot_constants.yaml / robot.xacro."""
 
-    def __init__(self, half_length=0.5, half_width=0.4, axle_back=0.3,
+    def __init__(self, half_length=0.5, half_width=0.4, axle_x=0.3,
                  camera_forward=0.35):
         self.half_length = half_length   # body 1.0 m long
         self.half_width = half_width     # 0.6 m body + wheels outside
-        self.axle_back = axle_back       # drive axle behind body centre
+        self.axle_x = axle_x             # drive axle, ahead of body centre
         self.camera_forward = camera_forward
 
 
@@ -174,9 +174,9 @@ class LocalPlanner:
                           radius * np.sin(yaw), speeds[:, None] * t)
             ay = np.where(np.abs(turns[:, None]) > 1e-6,
                           radius * (1 - np.cos(yaw)), 0.0)
-        ax = ax - self.g.axle_back      # axle starts behind centre
-        bx = ax + self.g.axle_back * np.cos(yaw)
-        by = ay + self.g.axle_back * np.sin(yaw)
+        ax = ax + self.g.axle_x
+        bx = ax - self.g.axle_x * np.cos(yaw)
+        by = ay - self.g.axle_x * np.sin(yaw)
         return np.stack([bx, by, yaw], axis=-1)
 
     def scan_points(self, ranges, angle_min, angle_increment, range_min):

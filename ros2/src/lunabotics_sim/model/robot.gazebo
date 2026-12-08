@@ -9,13 +9,11 @@
 	<gazebo reference="wheel1_link">
 		<mu1>1.0</mu1>
 		<mu2>1.0</mu2>
-		<material>Gazebo/Yellow</material>
 	</gazebo>
 
 	<gazebo reference="wheel2_link">
 		<mu1>1.0</mu1>
 		<mu2>1.0</mu2>
-		<material>Gazebo/Yellow</material>
 	</gazebo>
 
 	<gazebo reference="caster_link">

@@ -43,6 +43,7 @@ TAG_POSITIONS = {
     'tag36h11:4': (9.88, 0.0),
 }
 
+AXLE_X = 0.3              # drive axle ahead of body centre (robot.xacro)
 CONTROL_PERIOD = 0.1
 MAX_LINEAR_ACCEL = 0.6     # m/s^2, keeps wheels from slipping
 MAX_ANGULAR_ACCEL = 1.5    # rad/s^2
@@ -186,13 +187,13 @@ class ObstacleCourseNav(Node):
 
     @staticmethod
     def odom_pose(message):
-        """Body-centre pose from wheel odometry about the rear drive axle."""
+        """Body-centre pose from wheel odometry about the front drive axle."""
         p = message.pose.pose.position
         q = message.pose.pose.orientation
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
                          1.0 - 2.0 * (q.y * q.y + q.z * q.z))
-        return (p.x + 0.3 * (math.cos(yaw) - 1.0),
-                p.y + 0.3 * math.sin(yaw), yaw)
+        return (p.x + AXLE_X * (1.0 - math.cos(yaw)),
+                p.y - AXLE_X * math.sin(yaw), yaw)
 
     def on_odom(self, message):
         self.odom = message
