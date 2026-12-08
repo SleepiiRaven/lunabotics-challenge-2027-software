@@ -16,16 +16,22 @@
 		<mu2>1.0</mu2>
 	</gazebo>
 
-	<gazebo reference="caster_link">
-		<mu1>0.000002</mu1>
-		<mu2>0.000002</mu2>
-		<material>Gazebo/Yellow</material>
+	<gazebo reference="wheel3_link">
+		<mu1>1.0</mu1>
+		<mu2>1.0</mu2>
+	</gazebo>
+
+	<gazebo reference="wheel4_link">
+		<mu1>1.0</mu1>
+		<mu2>1.0</mu2>
 	</gazebo>
 
 	<gazebo>
 		<plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
 			<right_joint>wheel1_joint</right_joint>
+			<right_joint>wheel3_joint</right_joint>
 			<left_joint>wheel2_joint</left_joint>
+			<left_joint>wheel4_joint</left_joint>
 
 			<wheel_separation>${2*s4}</wheel_separation>
 			<wheel_radius>${r}</wheel_radius>
@@ -47,6 +53,8 @@
 			<topic>joint_states</topic>
 			<joint_name>wheel1_joint</joint_name>
 			<joint_name>wheel2_joint</joint_name>
+			<joint_name>wheel3_joint</joint_name>
+			<joint_name>wheel4_joint</joint_name>
 		</plugin>
 	</gazebo>
 

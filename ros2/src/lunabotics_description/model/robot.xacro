@@ -264,28 +264,62 @@
         <xacro:inertia_wheel/>
     </link>
 
-    <joint name="caster_joint" type="fixed">
+    <joint name="wheel3_joint" type="continuous">
         <parent link="body_link"/>
-        <child link="caster_link"/>
-        <origin xyz="${-s3} 0 ${r}" rpy="0 0 0"/>
+        <child  link="wheel3_link"/>
+        <origin xyz="${-s2} ${-s4} ${r}" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+        <limit effort="50000" velocity="10"/>
+        <dynamics damping="1.0" friction="1.0"/>
     </joint>
 
-    <link name="caster_link">
+    <link name="wheel3_link">
         <visual>
-            <origin rpy="0 0 0" xyz="0 0 0"/>
+            <origin rpy="1.570795 0 0" xyz="0 0 0"/>
             <geometry>
-                <sphere radius="${caster_r}"/>
+                <cylinder length="${d}" radius="${r}"/>
             </geometry>
+            <material name="tire"/>
         </visual>
+        <xacro:tread_visuals/>
 
         <collision>
-            <origin rpy="0 0 0" xyz="0 0 0"/>
+            <origin rpy="1.570795 0 0" xyz="0 0 0"/>
             <geometry>
-                <sphere radius="${caster_r}"/>
+                <cylinder length="${d}" radius="${r}"/>
             </geometry>
         </collision>
 
-        <xacro:inertia_caster_wheel/>
+        <xacro:inertia_wheel/>
+    </link>
+
+    <joint name="wheel4_joint" type="continuous">
+        <parent link="body_link"/>
+        <child  link="wheel4_link"/>
+        <origin xyz="${-s2} ${s4} ${r}" rpy="0 0 0"/>
+        <axis xyz="0 1 0"/>
+        <limit effort="50000" velocity="10"/>
+        <dynamics damping="1.0" friction="1.0"/>
+    </joint>
+
+    <link name="wheel4_link">
+        <visual>
+            <origin rpy="1.570795 0 0" xyz="0 0 0"/>
+            <geometry>
+                <cylinder length="${d}" radius="${r}"/>
+            </geometry>
+            <material name="tire"/>
+        </visual>
+        <xacro:tread_visuals/>
+
+        <collision>
+            <origin rpy="1.570795 0 0" xyz="0 0 0"/>
+            <geometry>
+                <cylinder length="${d}" radius="${r}"/>
+            </geometry>
+        </collision>
+
+        <xacro:inertia_wheel/>
     </link>
 
     <joint name="lidar_joint" type="fixed">

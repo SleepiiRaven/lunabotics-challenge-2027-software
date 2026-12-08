@@ -22,11 +22,11 @@ def inverse(p):
 class RobotGeometry:
     """Plan-view robot shape, from robot_constants.yaml / robot.xacro."""
 
-    def __init__(self, half_length=0.5, half_width=0.4, axle_x=0.3,
+    def __init__(self, half_length=0.5, half_width=0.4, axle_x=0.0,
                  camera_forward=0.35):
         self.half_length = half_length   # body 1.0 m long
         self.half_width = half_width     # 0.6 m body + wheels outside
-        self.axle_x = axle_x             # drive axle, ahead of body centre
+        self.axle_x = axle_x             # turning centre, ahead of body centre
         self.camera_forward = camera_forward
 
 

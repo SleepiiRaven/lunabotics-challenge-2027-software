@@ -43,7 +43,7 @@ TAG_POSITIONS = {
     'tag36h11:4': (9.88, 0.0),
 }
 
-AXLE_X = 0.3              # drive axle ahead of body centre (robot.xacro)
+AXLE_X = 0.0              # 4-wheel skid steer turns about the body centre
 CONTROL_PERIOD = 0.1
 MAX_LINEAR_ACCEL = 0.6     # m/s^2, keeps wheels from slipping
 MAX_ANGULAR_ACCEL = 1.5    # rad/s^2
@@ -187,7 +187,7 @@ class ObstacleCourseNav(Node):
 
     @staticmethod
     def odom_pose(message):
-        """Body-centre pose from wheel odometry about the front drive axle."""
+        """Body-centre pose from wheel odometry."""
         p = message.pose.pose.position
         q = message.pose.pose.orientation
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
