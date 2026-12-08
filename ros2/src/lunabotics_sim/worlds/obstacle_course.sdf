@@ -114,5 +114,95 @@
         <visual name="visual"><geometry><box><size>0.25 5.3 1.1</size></box></geometry><material><ambient>0.12 0.42 0.82 1</ambient><diffuse>0.12 0.42 0.82 1</diffuse></material></visual>
       </link>
     </model>
+
+    <model name="apriltag_0">
+      <static>true</static>
+      <!-- Upright, facing west. 0.60 m black square + white border. -->
+      <pose>-2.64 0 0.75 1.57079632679 0 -1.57079632679</pose>
+      <link name="tag">
+        <visual name="marker">
+          <cast_shadows>false</cast_shadows>
+          <geometry><plane><normal>0 0 1</normal><size>0.75 0.75</size></plane></geometry>
+          <material>
+            <ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse>
+            <pbr><metal><metalness>0</metalness><roughness>1</roughness>
+              <albedo_map>textures/tag_0.png</albedo_map>
+            </metal></pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="apriltag_1">
+      <static>true</static>
+      <!-- Upright, facing west. 0.60 m black square + white border. -->
+      <pose>0.36 0 0.75 1.57079632679 0 -1.57079632679</pose>
+      <link name="tag">
+        <visual name="marker">
+          <cast_shadows>false</cast_shadows>
+          <geometry><plane><normal>0 0 1</normal><size>0.75 0.75</size></plane></geometry>
+          <material>
+            <ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse>
+            <pbr><metal><metalness>0</metalness><roughness>1</roughness>
+              <albedo_map>textures/tag_1.png</albedo_map>
+            </metal></pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="apriltag_2">
+      <static>true</static>
+      <!-- Upright, facing west. 0.60 m black square + white border. -->
+      <pose>3.36 0 0.75 1.57079632679 0 -1.57079632679</pose>
+      <link name="tag">
+        <visual name="marker">
+          <cast_shadows>false</cast_shadows>
+          <geometry><plane><normal>0 0 1</normal><size>0.75 0.75</size></plane></geometry>
+          <material>
+            <ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse>
+            <pbr><metal><metalness>0</metalness><roughness>1</roughness>
+              <albedo_map>textures/tag_2.png</albedo_map>
+            </metal></pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="apriltag_3">
+      <static>true</static>
+      <!-- Upright, facing west. 0.60 m black square + white border. -->
+      <pose>6.36 0 0.75 1.57079632679 0 -1.57079632679</pose>
+      <link name="tag">
+        <visual name="marker">
+          <cast_shadows>false</cast_shadows>
+          <geometry><plane><normal>0 0 1</normal><size>0.75 0.75</size></plane></geometry>
+          <material>
+            <ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse>
+            <pbr><metal><metalness>0</metalness><roughness>1</roughness>
+              <albedo_map>textures/tag_3.png</albedo_map>
+            </metal></pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="apriltag_4">
+      <static>true</static>
+      <!-- Upright, facing west. 0.60 m black square + white border. -->
+      <pose>9.88 0 0.75 1.57079632679 0 -1.57079632679</pose>
+      <link name="tag">
+        <visual name="marker">
+          <cast_shadows>false</cast_shadows>
+          <geometry><plane><normal>0 0 1</normal><size>0.75 0.75</size></plane></geometry>
+          <material>
+            <ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse>
+            <pbr><metal><metalness>0</metalness><roughness>1</roughness>
+              <albedo_map>textures/tag_4.png</albedo_map>
+            </metal></pbr>
+          </material>
+        </visual>
+      </link>
+    </model>
   </world>
 </sdf>

@@ -1,9 +1,8 @@
-"""Waypoint navigation with a simple lidar obstacle-avoidance behavior."""
-
 import math
 import subprocess
 import threading
 import time
+from collections import deque
 
 import rclpy
 from geometry_msgs.msg import Twist
@@ -12,6 +11,11 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import LaserScan
+from std_msgs.msg import String
+from tf2_msgs.msg import TFMessage
+
+from lunabotics_sim.nav_core import (
+    LocalPlanner, Navigator, PoseCorrector, RobotGeometry, wrap_angle)
 
 
 WAYPOINTS = (
@@ -26,77 +30,90 @@ WAYPOINTS = (
     (9.0, 0.0),
 )
 
+# Upright, west-facing tags in obstacle_course.sdf (world x, y).
+TAG_POSITIONS = {
+    'tag36h11:0': (-2.64, 0.0),
+    'tag36h11:1': (0.36, 0.0),
+    'tag36h11:2': (3.36, 0.0),
+    'tag36h11:3': (6.36, 0.0),
+    'tag36h11:4': (9.88, 0.0),
+}
 
-def clamp(value, low, high):
-    return max(low, min(high, value))
+CONTROL_PERIOD = 0.1
+MAX_LINEAR_ACCEL = 0.6     # m/s^2, keeps wheels from slipping
+MAX_ANGULAR_ACCEL = 1.5    # rad/s^2
 
 
-def wrap_angle(angle):
-    return math.atan2(math.sin(angle), math.cos(angle))
+def approach(current, target, max_step):
+    return current + max(-max_step, min(max_step, target - current))
 
 
 class ObstacleCourseNav(Node):
-    """Drive a known course while steering away from nearby obstacles."""
+    """Drive the course waypoints without hitting the walls."""
 
     def __init__(self):
         super().__init__('obstacle_course_nav')
         self.spawn_x = self.declare_parameter('spawn_x', -5.0).value
         self.spawn_y = self.declare_parameter('spawn_y', 0.0).value
+        self.use_tags = self.declare_parameter('use_apriltags', True).value
+
+        self.geometry = RobotGeometry()
+        self.corrector = PoseCorrector(
+            (self.spawn_x, self.spawn_y, 0.0), self.geometry)
+        self.navigator = Navigator(WAYPOINTS, LocalPlanner(self.geometry))
+        self.odom_history = deque(maxlen=60)
         self.odom = None
         self.scan = None
-        self.waypoint_index = 0
-        self.avoid_direction = 0
+        self.scan_time = None
+        self.output = (0.0, 0.0)
         self.last_clock_ns = None
         self.reset_generation = 0
+        self.last_status = -math.inf
+        self.tag_log = {'accepted': 0, 'rejected': 0, 'last_reason': ''}
 
         self.create_subscription(
-            Clock, '/clock', self.on_clock, qos_profile_sensor_data
-        )
+            Clock, '/clock', self.on_clock, qos_profile_sensor_data)
         self.create_subscription(Odometry, '/odom', self.on_odom, 10)
+        self.create_subscription(TFMessage, '/apriltag/tf', self.on_tags, 10)
         self.create_subscription(
-            LaserScan,
-            '/scan',
-            self.on_scan,
-            qos_profile_sensor_data,
-        )
+            LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
-        self.create_timer(0.1, self.navigate)
+        self.status_pub = self.create_publisher(String, '/nav/status', 10)
+        self.create_timer(CONTROL_PERIOD, self.navigate)
 
         self.get_logger().info(
-            'Following the obstacle-course waypoints; lidar avoidance enabled.'
-        )
+            'Navigating the obstacle course: footprint-checked LiDAR planner, '
+            'AprilTag correction '
+            + ('on.' if self.use_tags else 'off.'))
 
+    # ------------------------------------------------------------------
+    # Simulation reset handling (unchanged behaviour)
+    # ------------------------------------------------------------------
     def on_clock(self, message):
         """Clear navigation progress when Gazebo resets simulation time."""
-        clock_ns = (
-            message.clock.sec * 1_000_000_000
-            + message.clock.nanosec
-        )
+        clock_ns = message.clock.sec * 1_000_000_000 + message.clock.nanosec
         if self.last_clock_ns is not None and clock_ns < self.last_clock_ns:
             self.odom = None
             self.scan = None
-            self.waypoint_index = 0
-            self.avoid_direction = 0
+            self.odom_history.clear()
+            self.output = (0.0, 0.0)
+            self.navigator.reset()
+            self.corrector.reset((self.spawn_x, self.spawn_y, 0.0))
             self.reset_generation += 1
             generation = self.reset_generation
             self.get_logger().info(
-                'Simulation reset detected; restarting the robot and navigation.'
-            )
+                'Simulation reset detected; restarting the robot and '
+                'navigation.')
             threading.Thread(
                 target=self.respawn_robot_after_reset,
-                args=(generation,),
-                daemon=True,
-            ).start()
+                args=(generation,), daemon=True).start()
         self.last_clock_ns = clock_ns
 
     def respawn_robot_after_reset(self, generation):
         """Respawn the dynamically inserted robot if Gazebo removed it."""
-        # Let Gazebo finish resetting the world before asking it to create the
-        # robot again. If odometry resumes, the robot was retained by Gazebo.
         time.sleep(2.0)
         if generation != self.reset_generation or self.odom is not None:
             return
-
         command = [
             'ros2', 'run', 'ros_gz_sim', 'create',
             '-world', 'obstacle_course',
@@ -109,103 +126,133 @@ class ObstacleCourseNav(Node):
         try:
             result = subprocess.run(command, check=False, timeout=30)
         except (OSError, subprocess.TimeoutExpired) as error:
-            self.get_logger().error(f'Could not respawn robot after reset: {error}')
+            self.get_logger().error(
+                f'Could not respawn robot after reset: {error}')
             return
-
         if result.returncode != 0:
             self.get_logger().error(
                 'Gazebo failed to respawn the robot after reset '
-                f'(exit code {result.returncode}).'
-            )
+                f'(exit code {result.returncode}).')
         else:
             self.get_logger().info('Robot respawned at the starting pose.')
 
+    # ------------------------------------------------------------------
+    # Sensors
+    # ------------------------------------------------------------------
+    @staticmethod
+    def stamp_seconds(stamp):
+        return stamp.sec + stamp.nanosec * 1e-9
+
+    def now_seconds(self):
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    @staticmethod
+    def odom_pose(message):
+        """Body-centre pose from wheel odometry about the rear drive axle."""
+        p = message.pose.pose.position
+        q = message.pose.pose.orientation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                         1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        return (p.x + 0.3 * (math.cos(yaw) - 1.0),
+                p.y + 0.3 * math.sin(yaw), yaw)
+
     def on_odom(self, message):
         self.odom = message
+        self.odom_history.append(
+            (self.stamp_seconds(message.header.stamp),
+             self.odom_pose(message)))
 
     def on_scan(self, message):
         self.scan = message
+        self.scan_time = self.now_seconds()
 
-    def sector_distance(self, center_angle, half_width):
-        """Return the nearest range so narrow obstacles are not missed."""
-        if self.scan is None or not self.scan.ranges:
-            return 0.0
-
-        samples = []
-        for index, distance in enumerate(self.scan.ranges):
-            angle = self.scan.angle_min + index * self.scan.angle_increment
-            if abs(wrap_angle(angle - center_angle)) > half_width:
+    def on_tags(self, message):
+        """Feed each plausible AprilTag sighting to the pose corrector."""
+        if not self.use_tags or not self.odom_history:
+            return
+        now = self.now_seconds()
+        for tag in sorted(message.transforms,
+                          key=lambda item: item.transform.translation.z):
+            if (tag.child_frame_id not in TAG_POSITIONS
+                    or tag.header.frame_id != 'camera_optical_frame'):
                 continue
-            if distance == math.inf:
-                samples.append(self.scan.range_max)
-            elif math.isfinite(distance) and distance >= self.scan.range_min:
-                samples.append(min(distance, self.scan.range_max))
-            else:
-                return 0.0
+            stamp = self.stamp_seconds(tag.header.stamp)
+            if not 0.0 <= now - stamp <= 0.5:
+                continue
+            odom_stamp, odom_pose = min(
+                self.odom_history, key=lambda sample: abs(sample[0] - stamp))
+            if abs(odom_stamp - stamp) > 0.06:
+                continue
+            p, q = tag.transform.translation, tag.transform.rotation
+            if not all(math.isfinite(v) for v in
+                       (p.x, p.y, p.z, q.x, q.y, q.z, q.w)):
+                continue
+            norm = math.sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+            if not 0.99 <= norm <= 1.01 or not 0.2 <= p.z <= 9.0:
+                continue
+            qx, qy, qz, qw = (q.x / norm, q.y / norm, q.z / norm, q.w / norm)
+            # apriltag_ros pnp: tag +Z faces out of the marker toward camera.
+            normal_x = 2.0 * (qx * qz + qw * qy)
+            normal_y = 2.0 * (qy * qz - qw * qx)
+            normal_z = 1.0 - 2.0 * (qx * qx + qy * qy)
+            if abs(normal_y) > 0.35 or abs(p.y + 0.10) > 0.25:
+                continue  # Course tags are upright, 0.10 m above the camera.
+            tag_yaw = wrap_angle(math.pi - math.atan2(-normal_x, normal_z))
+            accepted, reason = self.corrector.tag_measurement(
+                TAG_POSITIONS[tag.child_frame_id], p.z, p.x, tag_yaw,
+                odom_pose)
+            self.tag_log['accepted' if accepted else 'rejected'] += 1
+            self.tag_log['last_reason'] = (
+                f'{tag.child_frame_id}: {reason}')
+            if reason.startswith('relocalised'):
+                self.get_logger().info(f'AprilTag: {reason}.')
 
-        return min(samples, default=0.0)
+    # ------------------------------------------------------------------
+    # Control loop
+    # ------------------------------------------------------------------
+    def publish(self, v, w):
+        v = approach(self.output[0], v, MAX_LINEAR_ACCEL * CONTROL_PERIOD)
+        w = approach(self.output[1], w, MAX_ANGULAR_ACCEL * CONTROL_PERIOD)
+        self.output = (v, w)
+        command = Twist()
+        command.linear.x = v
+        command.angular.z = w
+        self.cmd_pub.publish(command)
 
     def navigate(self):
-        command = Twist()
-        if self.odom is None or self.scan is None:
-            self.cmd_pub.publish(command)
+        now = self.now_seconds()
+        if (self.odom is None or self.scan is None
+                or self.scan_time is None or now - self.scan_time > 0.5):
+            self.publish(0.0, 0.0)
             return
 
-        if self.waypoint_index >= len(WAYPOINTS):
-            self.cmd_pub.publish(command)
-            return
+        pose = self.corrector.world_pose(self.odom_pose(self.odom))
+        planner = self.navigator.planner
+        points = planner.scan_points(
+            self.scan.ranges, self.scan.angle_min,
+            self.scan.angle_increment, self.scan.range_min)
+        v, w = self.navigator.update(now, pose, points)
+        self.navigator.command = (self.output[0], self.output[1]) \
+            if self.navigator.state == Navigator.DRIVE else (v, w)
+        self.publish(v, w)
 
-        position = self.odom.pose.pose.position
-        orientation = self.odom.pose.pose.orientation
-        yaw = math.atan2(
-            2.0 * (orientation.w * orientation.z
-                   + orientation.x * orientation.y),
-            1.0 - 2.0 * (orientation.y * orientation.y
-                         + orientation.z * orientation.z),
-        )
+        for event in self.navigator.events:
+            self.get_logger().info(event)
+        self.navigator.events.clear()
 
-        # Odometry starts at zero; the body center is 0.3 m ahead of
-        # the drive axle in robot.xacro and swings around it during turns.
-        world_x = self.spawn_x + position.x + 0.3 * (math.cos(yaw) - 1.0)
-        world_y = self.spawn_y + position.y + 0.3 * math.sin(yaw)
-
-        target_x, target_y = WAYPOINTS[self.waypoint_index]
-        dx = target_x - world_x
-        dy = target_y - world_y
-        distance_to_waypoint = math.hypot(dx, dy)
-        if distance_to_waypoint < 0.18:
-            self.waypoint_index += 1
-            if self.waypoint_index >= len(WAYPOINTS):
-                self.get_logger().info('Obstacle course complete.')
-                self.cmd_pub.publish(command)
-                return
-            target_x, target_y = WAYPOINTS[self.waypoint_index]
-            dx = target_x - world_x
-            dy = target_y - world_y
-            distance_to_waypoint = math.hypot(dx, dy)
-
-        heading_error = wrap_angle(math.atan2(dy, dx) - yaw)
-        front_distance = self.sector_distance(0.0, math.radians(22.0))
-
-        # When something is close ahead, turn toward the clearer front quarter.
-        if front_distance < 1.2 and self.avoid_direction == 0:
-            left_clearance = self.sector_distance(
-                math.radians(48.0), math.radians(28.0))
-            right_clearance = self.sector_distance(
-                math.radians(-48.0), math.radians(28.0))
-            self.avoid_direction = 1 if left_clearance >= right_clearance else -1
-        elif front_distance > 1.7:
-            self.avoid_direction = 0
-
-        if self.avoid_direction:
-            heading_error = self.avoid_direction * math.radians(55.0)
-            command.linear.x = 0.0
-        else:
-            # Turn in place for large heading changes; otherwise keep moving.
-            command.linear.x = 0.32 if abs(heading_error) < 0.65 else 0.0
-
-        command.angular.z = clamp(1.8 * heading_error, -1.2, 1.2)
-        self.cmd_pub.publish(command)
+        if now - self.last_status >= 2.0:
+            self.last_status = now
+            text = (
+                f'wp {min(self.navigator.index + 1, len(WAYPOINTS))}/'
+                f'{len(WAYPOINTS)} | {self.navigator.state} | '
+                f'pose ({pose[0]:.2f}, {pose[1]:.2f}, '
+                f'{math.degrees(pose[2]):.0f} deg) | '
+                f'nearest wall {planner.current_clearance(points):.2f} m | '
+                f'cmd ({self.output[0]:.2f} m/s, {self.output[1]:.2f} rad/s) '
+                f'| tags ok/rejected {self.tag_log["accepted"]}/'
+                f'{self.tag_log["rejected"]}')
+            self.status_pub.publish(String(data=text))
+            self.get_logger().info(text)
 
 
 def main(args=None):

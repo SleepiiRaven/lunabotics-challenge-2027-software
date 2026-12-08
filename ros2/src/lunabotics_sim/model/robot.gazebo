@@ -7,14 +7,14 @@
 	</gazebo>
 
 	<gazebo reference="wheel1_link">
-		<mu1>0.2</mu1>
-		<mu2>0.2</mu2>
+		<mu1>1.0</mu1>
+		<mu2>1.0</mu2>
 		<material>Gazebo/Yellow</material>
 	</gazebo>
 
 	<gazebo reference="wheel2_link">
-		<mu1>0.2</mu1>
-		<mu2>0.2</mu2>
+		<mu1>1.0</mu1>
+		<mu2>1.0</mu2>
 		<material>Gazebo/Yellow</material>
 	</gazebo>
 
@@ -32,7 +32,10 @@
 			<wheel_separation>${2*s4}</wheel_separation>
 			<wheel_radius>${r}</wheel_radius>
 
-			<max_linear_acceleration>10</max_linear_acceleration>
+			<min_linear_acceleration>-1.0</min_linear_acceleration>
+			<max_linear_acceleration>1.0</max_linear_acceleration>
+			<min_angular_acceleration>-3.0</min_angular_acceleration>
+			<max_angular_acceleration>3.0</max_angular_acceleration>
 
 			<topic>cmd_vel</topic>
 			<tf_topic>/tf</tf_topic>
@@ -55,9 +58,26 @@
 		</plugin>
 	</gazebo>
 
+	<gazebo reference="camera_link">
+		<sensor name="camera" type="camera">
+			<topic>/camera/image</topic>
+			<gz_frame_id>camera_optical_frame</gz_frame_id>
+			<update_rate>10</update_rate>
+			<always_on>true</always_on>
+			<camera>
+				<optical_frame_id>camera_optical_frame</optical_frame_id>
+				<camera_info_topic>/camera/camera_info</camera_info_topic>
+				<horizontal_fov>1.5708</horizontal_fov>
+				<image><width>800</width><height>600</height><format>R8G8B8</format></image>
+				<clip><near>0.05</near><far>15</far></clip>
+			</camera>
+		</sensor>
+	</gazebo>
+
 	<gazebo reference="lidar_link">
 		<sensor name="gpu_lidar" type="gpu_lidar">
-			<pose relative_to="lidar_link">0 0 0 0 0 0</pose>
+			<pose relative_to="lidar_link">0 0 0.05 0 0 0</pose>
+			<gz_frame_id>lidar_link</gz_frame_id>
 
 			<topic>scan</topic>
 			<update_rate>10</update_rate>

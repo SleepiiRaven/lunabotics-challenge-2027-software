@@ -2,5 +2,17 @@
 
 <robot name="lunabotics" xmlns:xacro="http://www.ros.org/wiki/xacro">
     <xacro:include filename="$(find lunabotics_description)/model/robot.xacro"/>
+    <link name="camera_link"/>
+    <joint name="camera_joint" type="fixed">
+        <parent link="body_link"/>
+        <child link="camera_link"/>
+        <origin xyz="0.35 0 0.65"/>
+    </joint>
+    <link name="camera_optical_frame"/>
+    <joint name="camera_optical_joint" type="fixed">
+        <parent link="camera_link"/>
+        <child link="camera_optical_frame"/>
+        <origin rpy="${-pi/2} 0 ${-pi/2}"/>
+    </joint>
     <xacro:include filename="$(find lunabotics_sim)/model/robot.gazebo"/>
 </robot>

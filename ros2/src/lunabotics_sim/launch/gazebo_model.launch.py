@@ -2,7 +2,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription
+from launch.actions import IncludeLaunchDescription, SetEnvironmentVariable
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -76,12 +76,36 @@ def generate_launch_description():
         output='screen',
     )
 
+    apriltags = Node(
+        package='apriltag_ros',
+        executable='apriltag_node',
+        name='apriltag',
+        parameters=[{
+            'use_sim_time': True, 'family': '36h11', 'size': 0.6,
+            'max_hamming': 0, 'pose_estimation_method': 'pnp',
+            'detector.decimate': 1.0,
+            'tag.ids': [0, 1, 2, 3, 4],
+        }],
+        remappings=[
+            ('image_rect', '/camera/image'),
+            ('camera_info', '/camera/camera_info'),
+            ('/tf', '/apriltag/tf'),
+        ],
+        output='screen',
+    )
+
     return LaunchDescription([
+        SetEnvironmentVariable(
+            'GZ_SIM_RESOURCE_PATH',
+            os.path.join(sim_share, 'worlds') + os.pathsep
+            + os.environ.get('GZ_SIM_RESOURCE_PATH', ''),
+        ),
         gazebo,
         robot_state_publisher,
         # The create executable waits for robot_description and Gazebo's
         # create service. Navigation waits for fresh odometry and lidar.
         spawn_robot,
         bridge,
+        apriltags,
         navigation,
     ])
