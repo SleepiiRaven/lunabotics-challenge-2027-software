@@ -8,6 +8,42 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch.substitutions import Command
 
+from lunabotics_sim.course_map import write_map
+
+NAV2_NODES = [
+    ('nav2_map_server', 'map_server'),
+    ('nav2_planner', 'planner_server'),
+    ('nav2_controller', 'controller_server'),
+    ('nav2_behaviors', 'behavior_server'),
+    ('nav2_bt_navigator', 'bt_navigator'),
+]
+
+
+def navigation_nodes(sim_share, world_file, spawn_x, spawn_y):
+    """Our localiser, Nav2, and the node that sends the course waypoints."""
+    params = os.path.join(sim_share, 'config', 'nav2_params.yaml')
+    map_yaml = write_map(world_file, '/tmp/lunabotics_map')
+    nodes = [Node(
+        package='lunabotics_sim', executable='course_localizer',
+        name='course_localizer', output='screen',
+        parameters=[{'use_sim_time': True,
+                     'spawn_x': spawn_x, 'spawn_y': spawn_y}])]
+    for package, name in NAV2_NODES:
+        extra = {'yaml_filename': map_yaml} if name == 'map_server' else {}
+        nodes.append(Node(
+            package=package, executable=name, name=name, output='screen',
+            parameters=[params, extra]))
+    nodes.append(Node(
+        package='nav2_lifecycle_manager', executable='lifecycle_manager',
+        name='lifecycle_manager_navigation', output='screen',
+        parameters=[{'use_sim_time': True, 'autostart': True,
+                     'node_names': [name for _, name in NAV2_NODES]}]))
+    nodes.append(Node(
+        package='lunabotics_sim', executable='course_mission',
+        name='course_mission', output='screen',
+        parameters=[{'use_sim_time': True}]))
+    return nodes
+
 
 def generate_launch_description():
     spawn_x, spawn_y = -5.0, 0.0
@@ -58,16 +94,6 @@ def generate_launch_description():
         output='screen',
     )
 
-    navigation = Node(
-        package='lunabotics_sim',
-        executable='obstacle_course_nav',
-        name='obstacle_course_nav',
-        output='screen',
-        parameters=[{
-            'use_sim_time': True, 'spawn_x': spawn_x, 'spawn_y': spawn_y,
-        }],
-    )
-
     bridge = Node(
         package='ros_gz_bridge',
         executable='parameter_bridge',
@@ -107,5 +133,5 @@ def generate_launch_description():
         spawn_robot,
         bridge,
         apriltags,
-        navigation,
+        *navigation_nodes(sim_share, world_file, spawn_x, spawn_y),
     ])

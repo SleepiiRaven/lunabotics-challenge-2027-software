@@ -3,12 +3,11 @@ import os
 import subprocess
 import threading
 import time
-import xml.etree.ElementTree as ET
 from collections import deque
 
 import rclpy
 from ament_index_python.packages import get_package_share_directory
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import TransformStamped
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
@@ -16,23 +15,12 @@ from rosgraph_msgs.msg import Clock
 from sensor_msgs.msg import LaserScan
 from std_msgs.msg import String
 from tf2_msgs.msg import TFMessage
+from tf2_ros import TransformBroadcaster
 
+from lunabotics_sim.course_map import load_walls
 from lunabotics_sim.nav_core import (
-    LocalPlanner, Navigator, PoseCorrector, RobotGeometry, ScanMatcher,
-    wrap_angle)
+    PoseCorrector, RobotGeometry, ScanMatcher, wrap_angle)
 
-
-WAYPOINTS = (
-    (-3.6, 2.2),
-    (-1.4, 2.2),
-    (-0.6, -2.2),
-    (1.6, -2.2),
-    (2.4, 2.2),
-    (4.6, 2.2),
-    (5.4, -2.2),
-    (7.6, -2.2),
-    (9.0, 0.0),
-)
 
 # Upright, west-facing tags in obstacle_course.sdf (world x, y).
 TAG_POSITIONS = {
@@ -43,39 +31,18 @@ TAG_POSITIONS = {
     'tag36h11:4': (9.88, 0.0),
 }
 
-AXLE_X = 0.0              # 4-wheel skid steer turns about the body centre
-CONTROL_PERIOD = 0.1
-MAX_LINEAR_ACCEL = 0.6     # m/s^2, keeps wheels from slipping
-MAX_ANGULAR_ACCEL = 1.5    # rad/s^2
+UPDATE_PERIOD = 0.1
 
 
-def load_walls(path):
-    """Axis-aligned static boxes in a Gazebo world, as (x0, x1, y0, y1)."""
-    walls = []
-    for model in ET.parse(path).getroot().iter('model'):
-        size = model.find('.//collision/geometry/box/size')
-        pose = model.find('pose')
-        if size is None or pose is None:
-            continue
-        x, y, _, _, _, yaw = [float(v) for v in pose.text.split()]
-        sx, sy, _ = [float(v) for v in size.text.split()]
-        if abs(math.sin(yaw)) > 0.99:
-            sx, sy = sy, sx
-        elif abs(math.sin(yaw)) > 0.01:
-            continue
-        walls.append((x - sx / 2, x + sx / 2, y - sy / 2, y + sy / 2))
-    return walls
+class CourseLocalizer(Node):
+    """Tells Nav2 where the robot is on the course (map -> odom).
 
-
-def approach(current, target, max_step):
-    return current + max(-max_step, min(max_step, target - current))
-
-
-class ObstacleCourseNav(Node):
-    """Drive the course waypoints without hitting the walls."""
+    Wheel odometry, corrected by lining the LiDAR scan up with the known
+    course walls and by filtered AprilTag sightings.
+    """
 
     def __init__(self):
-        super().__init__('obstacle_course_nav')
+        super().__init__('course_localizer')
         self.spawn_x = self.declare_parameter('spawn_x', -5.0).value
         self.spawn_y = self.declare_parameter('spawn_y', 0.0).value
         self.use_tags = self.declare_parameter('use_apriltags', True).value
@@ -84,13 +51,11 @@ class ObstacleCourseNav(Node):
         self.geometry = RobotGeometry()
         self.corrector = PoseCorrector(
             (self.spawn_x, self.spawn_y, 0.0), self.geometry)
-        self.navigator = Navigator(WAYPOINTS, LocalPlanner(self.geometry))
         self.matcher = self.load_matcher(world_file)
         self.odom_history = deque(maxlen=60)
         self.odom = None
         self.scan = None
         self.scan_time = None
-        self.output = (0.0, 0.0)
         self.last_clock_ns = None
         self.reset_generation = 0
         self.last_status = -math.inf
@@ -102,13 +67,12 @@ class ObstacleCourseNav(Node):
         self.create_subscription(TFMessage, '/apriltag/tf', self.on_tags, 10)
         self.create_subscription(
             LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
-        self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.tf_broadcaster = TransformBroadcaster(self)
         self.status_pub = self.create_publisher(String, '/nav/status', 10)
-        self.create_timer(CONTROL_PERIOD, self.navigate)
+        self.create_timer(UPDATE_PERIOD, self.localise)
 
         self.get_logger().info(
-            'Navigating the obstacle course: footprint-checked LiDAR planner, '
-            'AprilTag correction '
+            'Localising for Nav2: AprilTag correction '
             + ('on, ' if self.use_tags else 'off, ')
             + 'LiDAR map matching ' + ('on.' if self.matcher else 'off.'))
 
@@ -129,14 +93,12 @@ class ObstacleCourseNav(Node):
     # Simulation reset handling (unchanged behaviour)
     # ------------------------------------------------------------------
     def on_clock(self, message):
-        """Clear navigation progress when Gazebo resets simulation time."""
+        """Reset localisation when Gazebo resets simulation time."""
         clock_ns = message.clock.sec * 1_000_000_000 + message.clock.nanosec
         if self.last_clock_ns is not None and clock_ns < self.last_clock_ns:
             self.odom = None
             self.scan = None
             self.odom_history.clear()
-            self.output = (0.0, 0.0)
-            self.navigator.reset()
             self.corrector.reset((self.spawn_x, self.spawn_y, 0.0))
             self.reset_generation += 1
             generation = self.reset_generation
@@ -187,13 +149,12 @@ class ObstacleCourseNav(Node):
 
     @staticmethod
     def odom_pose(message):
-        """Body-centre pose from wheel odometry."""
+        """Planar pose of base_footprint in the odom frame."""
         p = message.pose.pose.position
         q = message.pose.pose.orientation
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
                          1.0 - 2.0 * (q.y * q.y + q.z * q.z))
-        return (p.x + AXLE_X * (1.0 - math.cos(yaw)),
-                p.y - AXLE_X * math.sin(yaw), yaw)
+        return (p.x, p.y, yaw)
 
     def on_odom(self, message):
         self.odom = message
@@ -247,67 +208,54 @@ class ObstacleCourseNav(Node):
                 self.get_logger().info(f'AprilTag: {reason}.')
 
     # ------------------------------------------------------------------
-    # Control loop
+    # Localisation
     # ------------------------------------------------------------------
-    def publish(self, v, w):
-        v = approach(self.output[0], v, MAX_LINEAR_ACCEL * CONTROL_PERIOD)
-        w = approach(self.output[1], w, MAX_ANGULAR_ACCEL * CONTROL_PERIOD)
-        self.output = (v, w)
-        command = Twist()
-        command.linear.x = v
-        command.angular.z = w
-        self.cmd_pub.publish(command)
+    def publish_map_to_odom(self):
+        x, y, yaw = self.corrector.offset
+        t = TransformStamped()
+        # Future-dated a little, as AMCL does, so lookups at "now" succeed.
+        stamp = self.get_clock().now().nanoseconds + 200_000_000
+        t.header.stamp.sec = stamp // 1_000_000_000
+        t.header.stamp.nanosec = stamp % 1_000_000_000
+        t.header.frame_id = 'map'
+        t.child_frame_id = 'odom'
+        t.transform.translation.x = x
+        t.transform.translation.y = y
+        t.transform.rotation.z = math.sin(yaw / 2.0)
+        t.transform.rotation.w = math.cos(yaw / 2.0)
+        self.tf_broadcaster.sendTransform(t)
 
-    def navigate(self):
+    def localise(self):
         now = self.now_seconds()
-        if (self.odom is None or self.scan is None
-                or self.scan_time is None or now - self.scan_time > 0.5):
-            self.publish(0.0, 0.0)
+        if self.odom is None:
             return
-
         odom_pose = self.odom_pose(self.odom)
-        if self.matcher is not None:
+        scan_fresh = (self.scan is not None and self.scan_time is not None
+                      and now - self.scan_time <= 0.5)
+        if scan_fresh and self.matcher is not None:
             self.matcher.correct(
                 self.corrector, odom_pose, self.scan.ranges,
                 self.scan.angle_min, self.scan.angle_increment)
         pose = self.corrector.world_pose(odom_pose)
-        planner = self.navigator.planner
-        points = planner.scan_points(
-            self.scan.ranges, self.scan.angle_min,
-            self.scan.angle_increment, self.scan.range_min)
-        v, w = self.navigator.update(now, pose, points)
-        self.navigator.command = (self.output[0], self.output[1]) \
-            if self.navigator.state == Navigator.DRIVE else (v, w)
-        self.publish(v, w)
-
-        for event in self.navigator.events:
-            self.get_logger().info(event)
-        self.navigator.events.clear()
-
+        self.publish_map_to_odom()
         if now - self.last_status >= 2.0:
             self.last_status = now
             text = (
-                f'wp {min(self.navigator.index + 1, len(WAYPOINTS))}/'
-                f'{len(WAYPOINTS)} | {self.navigator.state} | '
                 f'pose ({pose[0]:.2f}, {pose[1]:.2f}, '
-                f'{math.degrees(pose[2]):.0f} deg) | '
-                f'nearest wall {planner.current_clearance(points):.2f} m | '
-                f'cmd ({self.output[0]:.2f} m/s, {self.output[1]:.2f} rad/s) '
-                f'| tags ok/rejected {self.tag_log["accepted"]}/'
-                f'{self.tag_log["rejected"]} | lidar fixes '
-                f'{self.matcher.matched if self.matcher else 0}')
+                f'{math.degrees(pose[2]):.0f} deg) | tags ok/rejected '
+                f'{self.tag_log["accepted"]}/{self.tag_log["rejected"]} | '
+                f'lidar fixes {self.matcher.matched if self.matcher else 0}')
             self.status_pub.publish(String(data=text))
             self.get_logger().info(text)
 
 
 def main(args=None):
     rclpy.init(args=args)
-    node = ObstacleCourseNav()
+    node = CourseLocalizer()
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
     finally:
-        node.cmd_pub.publish(Twist())
         node.destroy_node()
         rclpy.shutdown()

@@ -24,6 +24,8 @@ setup(
             glob('worlds/textures/*')),
         (os.path.join('share', package_name, 'parameters'),
             glob('parameters/*.yaml')),
+        (os.path.join('share', package_name, 'config'),
+            glob('config/*.yaml')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -33,7 +35,8 @@ setup(
     license='TODO: License declaration',
     entry_points={
         'console_scripts': [
-            'obstacle_course_nav = lunabotics_sim.obstacle_course_nav:main',
+            'course_localizer = lunabotics_sim.course_localizer:main',
+            'course_mission = lunabotics_sim.course_mission:main',
         ],
     },
 )
